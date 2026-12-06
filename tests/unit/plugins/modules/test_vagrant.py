@@ -17,6 +17,7 @@ from ansible_collections.community.internal_test_tools.tests.unit.plugins.module
     exit_json,
     fail_json,
 )
+
 from ansible_collections.community.vagrant.plugins.modules import (
     vagrant as vagrant_module,
 )
@@ -25,11 +26,11 @@ from ansible_collections.community.vagrant.plugins.modules import (
 class FakeModule:
     """Provide the AnsibleModule attributes used by VagrantClient."""
 
-    def __init__(self) -> None:
+    def __init__(self, provider_name: str | None) -> None:
         self.params = {
             "default_box": "generic/alpine316",
             "instance_name": None,
-            "provider_name": None,
+            "provider_name": provider_name,
         }
 
     def exit_json(self, **kwargs: Any) -> None:
@@ -49,9 +50,7 @@ def make_client(
 ) -> vagrant_module.VagrantClient:
     """Construct a VagrantClient without invoking external Vagrant commands."""
     client = object.__new__(vagrant_module.VagrantClient)
-    client._module = FakeModule()  # pylint: disable=protected-access
-    module = getattr(client, "_module")
-    module.params["provider_name"] = provider_name
+    client._module = FakeModule(provider_name)  # pylint: disable=protected-access
     client.cachier = "machine"
     client.provision = False
     client._has_error = None  # pylint: disable=protected-access
@@ -146,9 +145,7 @@ def make_up_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> vagrant_module.VagrantClient:
     """Construct a client with the lifecycle dependencies stubbed."""
-    client = make_client()
-    module = getattr(client, "_module")
-    module.params["provider_name"] = provider_name
+    client = make_client(provider_name=provider_name)
     client.instances = [{"name": "instance"}]
     client._vagrant = Mock()  # pylint: disable=protected-access
     monkeypatch.setattr(client, "_running", Mock(return_value=0))
@@ -221,8 +218,7 @@ def test_vagrantfile_omits_provider_block_when_not_configured() -> None:
 def test_vagrantfile_keeps_explicit_provider_configuration() -> None:
     """Keep provider-specific configuration when the user selects a provider."""
     # pylint: disable=protected-access
-    client = make_client()
-    getattr(client, "_module").params["provider_name"] = "libvirt"
+    client = make_client(provider_name="libvirt")
     config = client._get_instance_vagrant_config_dict(
         {"name": "instance"}
     )  # pylint: disable=protected-access
